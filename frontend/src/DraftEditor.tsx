@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LoaderCircle, Plus, Sparkles } from "lucide-react";
+import { FileText, LoaderCircle, Plus } from "lucide-react";
 import { draftReady, draftTaskForEditor } from "./draft";
 import { confirmDraftSuggestions, editPlanningTask, hasDraftSuggestions, removePlanningTask } from "./planning";
 import { TaskDialog } from "./ProjectEditor";
@@ -9,7 +9,7 @@ function sourceLabel(source?: PlanningSource) {
   switch (source?.kind) {
     case "description": return "Từ mô tả";
     case "answer": return source.question_id ? `Từ câu trả lời ${source.question_id.slice(1)}` : "Từ câu trả lời";
-    case "ai": return "AI gợi ý";
+    case "ai": return "Hệ thống gợi ý";
     case "edited": return "Đã sửa trong bản nháp";
     default: return "Chưa biết nguồn";
   }
@@ -58,10 +58,11 @@ export function DraftEditor({ result, confirming, error, blocked, onChange, onCo
       <div className="section-bar">
         <div className="min-w-0">
           <h3 id="draft-heading" tabIndex={-1} className="section-title">
-            <Sparkles size={16} className="section-icon" aria-hidden="true" /> Bản nháp Gemini
+            <span className="card-icon-box" aria-hidden="true"><FileText size={15} /></span>
+            Bản nháp đề xuất
           </h3>
-          <p className="mt-1 break-words font-medium">{draft.project_name}</p>
-          <p className="helper mt-1">{sourceLabel(sources.project_name)} · {draft.tasks.length} công việc</p>
+          <p className="mt-1.5 break-words font-medium">{draft.project_name}</p>
+          <p className="helper mt-0.5">{sourceLabel(sources.project_name)} · {draft.tasks.length} công việc</p>
         </div>
         <button className="button" disabled={confirming || draft.tasks.length >= 100}
           aria-describedby={draft.tasks.length >= 100 ? "draft-limit" : undefined} onClick={addTask}>
@@ -82,7 +83,7 @@ export function DraftEditor({ result, confirming, error, blocked, onChange, onCo
       </div>
       {hasDraftSuggestions(draft) && (
         <div className="section-bar">
-          <p className="helper">Sau khi xem bảng, bạn có thể duyệt cùng lúc các thời lượng và tiên quyết AI đã đề xuất, kể cả đề xuất không có tiên quyết.</p>
+          <p className="helper">Sau khi xem bảng, bạn có thể duyệt cùng lúc các thời lượng và tiên quyết đã đề xuất.</p>
           <button className="button setup-draft-button" disabled={confirming}
             onClick={() => onChange({ ...result, draft: confirmDraftSuggestions(draft) })}>Xác nhận các gợi ý</button>
         </div>
@@ -98,7 +99,7 @@ export function DraftEditor({ result, confirming, error, blocked, onChange, onCo
               <th scope="col" className="w-20 px-3 py-2 font-medium">Sửa</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-zinc-800">
+          <tbody className="divide-y divide-[var(--line)]">
             {draft.tasks.map((task) => {
               const origin = sources.tasks[task.id];
               return (
@@ -106,7 +107,7 @@ export function DraftEditor({ result, confirming, error, blocked, onChange, onCo
                 <th scope="row" className="break-words px-3 py-2 font-normal">
                   <span className="font-medium">{task.name}</span>
                   <span className="helper mt-0.5 block">{sourceLabel(origin?.name)}</span>
-                  <span className="mt-0.5 block text-zinc-400">{task.id} · {task.category}</span>
+                  <span className="mt-0.5 block text-[var(--muted)]">{task.id} · {task.category}</span>
                   <span className="helper block">Nhóm · {sourceLabel(origin?.category)}</span>
                 </th>
                 <td className="px-3 py-2">
@@ -124,7 +125,7 @@ export function DraftEditor({ result, confirming, error, blocked, onChange, onCo
               </tr>
               );
             })}
-            {!draft.tasks.length && <tr><td colSpan={4} className="px-3 py-2 text-zinc-400">Thêm ít nhất một công việc.</td></tr>}
+            {!draft.tasks.length && <tr><td colSpan={4} className="px-3 py-2 text-[var(--muted)]">Thêm ít nhất một công việc.</td></tr>}
           </tbody>
         </table>
       </div>

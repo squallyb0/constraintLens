@@ -1,5 +1,9 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
-import { ArrowDown, ArrowRight, CalendarDays, ChartGantt, CircleHelp, Info, Layers3, LayoutGrid, ListTodo, LoaderCircle, Play, Plus, Settings2, UsersRound } from "lucide-react";
+import {
+  ArrowDown, ArrowRight, CalendarDays, ChartGantt, Clock3,
+  CircleHelp, FolderKanban, Info, Layers3, LayoutGrid, ListTodo, LoaderCircle,
+  Play, Plus, Settings2, UsersRound, UserCheck
+} from "lucide-react";
 import { ApplicationGuide, HelpButton, type HelpApi } from "./ApplicationGuide";
 import { formatDate, isCalendarDate, parseDateInput } from "./calendar";
 import { DateField } from "./DateField";
@@ -15,7 +19,7 @@ import { hasUnscheduledStatusChanges, todoTasksDueForReview } from "./progressRe
 import { RecoveryAssistant } from "./RecoveryAssistant";
 import { recoveryContext } from "./recoveryContext";
 import { prepareScheduleResult } from "./schedulingFeedback";
-import { Kanban, Members, TaskDialog, TaskTable, taskCategory } from "./ProjectEditor";
+import { Kanban, Members, TaskDialog, TaskTable, categoryBadgeClass, taskCategory } from "./ProjectEditor";
 import { Schedule } from "./Schedule";
 import type { PresetsMap, ProgressSnapshot, ProjectCalendar, RescheduleRequest, RescheduleResult, SchedulingIR, SolveRequest, SolveResponse, Task, ValidateResponse, Workspace } from "./types";
 
@@ -147,7 +151,8 @@ function SectionTitle({ id, icon: Icon, children }: {
 }) {
   return (
     <h3 id={id} tabIndex={-1} className="section-title">
-      <Icon size={15} aria-hidden="true" className="section-icon" /> {children}
+      <Icon size={16} aria-hidden="true" className="section-icon" />
+      {children}
     </h3>
   );
 }
@@ -258,6 +263,7 @@ export default function App() {
   const progressPhase = phase === "checkingProgress" || phase === "rescheduling" || phase === "preparingRecovery" ? phase : null;
   const planningPhase = progressPhase ? null : phase;
   const editedTask = editing === "new" ? newTask(ir, usedTaskIds) : editing === null ? null : ir.tasks[editing];
+  const totalEstimatedDays = ir.tasks.reduce((sum, task) => sum + (Number.isFinite(task.duration) ? task.duration : 0), 0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -289,7 +295,6 @@ export default function App() {
     invalidateProposal();
     setProject((current) => {
       const next = update(current.ir);
-      // Giữ mã đã dùng kể cả khi công việc không còn trong danh sách hiện tại.
       const newIds = next.tasks.map(({ id }) => id).filter((id) => !current.usedTaskIds.has(id));
       return {
         ...current,
@@ -468,6 +473,33 @@ export default function App() {
     changeProject((current) => ({ ...current, members: [...(current.members ?? []), { id, name }] }));
   }
 
+  function autoAssignTasks() {
+  if (!members.length) return;
+  changeProject((current) => {
+    const counts = new Map(members.map((member) => [member.id, 0]));
+    for (const task of current.tasks) {
+      if (task.assignee_id && counts.has(task.assignee_id)) {
+        counts.set(task.assignee_id, (counts.get(task.assignee_id) ?? 0) + 1);
+      }
+    }
+    const tasks = current.tasks.map((task) => {
+      if (lockedTasks.has(task.id) || (task.assignee_id && counts.has(task.assignee_id))) return task;
+      let chosen = members[0].id;
+      let minCount = counts.get(chosen) ?? 0;
+      for (const member of members) {
+        const count = counts.get(member.id) ?? 0;
+        if (count < minCount) {
+          minCount = count;
+          chosen = member.id;
+        }
+      }
+      counts.set(chosen, minCount + 1);
+      return { ...task, assignee_id: chosen };
+    });
+    return { ...current, tasks };
+  });
+}
+
   function updateTask(index: number, patch: Partial<Task>, affectsSchedule = true) {
     const task = ir.tasks[index];
     if (completed.has(task.id)) return;
@@ -635,133 +667,236 @@ export default function App() {
       </button>
     </div>
   );
+
   const projectView = (
     <div className="app-shell" onChangeCapture={(event) => {
       if (!(event.target instanceof Element && event.target.closest("[data-recovery-assistant]"))) editVersion.current += 1;
     }}>
       <a className="skip-link" href="#project-heading">Đến nội dung dự án</a>
       <p role="status" className="sr-only">{announcement}</p>
-      <aside className="app-rail">
-        <div className="brand">
-          <span className="brand-mark"><Layers3 size={18} aria-hidden="true" /></span>
-          <span className="font-semibold">ConstraintLens</span>
-        </div>
-        <nav aria-label="Không gian dự án" className="workspace-nav">
-          {WORKSPACES.map(({ id, label, icon: Icon }) => (
-            <button key={id} type="button" aria-current={workspace === id ? "page" : undefined}
-              aria-controls={`workspace-${id}`} className="workspace-link" onClick={() => goTo(id)}>
-              <Icon size={17} aria-hidden="true" />
-              {label}
-              {(id === "setup" && assistant.draft || id === "planning" && proposal && !proposal.plan.recovery ||
-                id === "recovery" && proposal?.plan.recovery) &&
-                <span className="nav-indicator"><span className="sr-only">Có bản xem trước</span></span>}
-            </button>
-          ))}
-        </nav>
-      </aside>
 
-      <main className="min-w-0">
-        <header className="project-bar">
-          <div className="project-bar-inner">
-            <h1 id="project-heading" tabIndex={-1} className="min-w-0 break-words text-sm font-semibold">{ir.project_name}</h1>
-            <div className="project-bar-actions">
-              <div className="project-counts">
-                <span><ListTodo size={14} aria-hidden="true" /> {ir.tasks.length} công việc</span>
-                <span><UsersRound size={14} aria-hidden="true" /> {members.length} thành viên</span>
-              </div>
-              <HelpButton />
+      <header className="top-nav">
+        <div className="top-nav-inner">
+          <div className="nav-brand min-w-0">
+            <span className="brand-mark"><Layers3 size={16} aria-hidden="true" /></span>
+            <div className="min-w-0">
+              <div className="brand-name">ConstraintLens</div>
+              <h1 id="project-heading" tabIndex={-1} className="truncate text-xs text-[var(--muted)]">{ir.project_name}</h1>
             </div>
           </div>
-        </header>
 
-        <div className="workspace">
-          <section id="workspace-setup" aria-labelledby="setup-heading" hidden={workspace !== "setup"} className="workspace-view setup-view">
-            <div className="page-heading">
-              <div>
-                <h2 id="setup-heading" tabIndex={-1}>Thiết lập dự án</h2>
-                <p>Chọn điểm bắt đầu, thiết lập ngày và thêm người phụ trách.</p>
+          <nav aria-label="Không gian dự án" className="pill-nav">
+            {WORKSPACES.map(({ id, label, icon: Icon }) => {
+              const hasPreview =
+                (id === "setup" && assistant.draft) ||
+                (id === "planning" && proposal && !proposal.plan.recovery) ||
+                (id === "recovery" && proposal?.plan.recovery);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-current={workspace === id ? "page" : undefined}
+                  aria-controls={`workspace-${id}`}
+                  className="pill-link"
+                  onClick={() => goTo(id)}
+                >
+                  <Icon size={15} aria-hidden="true" />
+                  <span>{label}</span>
+                  {id === "planning" && ir.tasks.length > 0 && (
+                    <span className="pill-count">{ir.tasks.length}</span>
+                  )}
+                  {hasPreview && (
+                    <span className="nav-indicator"><span className="sr-only">Có bản xem trước</span></span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="nav-right">
+            <span className="nav-stat"><ListTodo size={14} aria-hidden="true" /> {ir.tasks.length}</span>
+            <span className="nav-stat"><UsersRound size={14} aria-hidden="true" /> {members.length}</span>
+            <HelpButton />
+          </div>
+        </div>
+      </header>
+
+      <main className="workspace-main min-w-0">
+        {/* SETUP: Full-Viewport Split-Pane Workbench */}
+        <section id="workspace-setup" aria-labelledby="setup-heading" hidden={workspace !== "setup"} className="setup-workbench">
+          {/* Left Pane: Configuration Controls */}
+          <div className="setup-pane-left">
+            <div className="setup-pane-section">
+              <div className="section-bar">
+                <h2 id="setup-heading" tabIndex={-1} className="text-base font-semibold">Thiết lập dự án</h2>
+                <button className="button" aria-label="Thêm công việc thủ công" onClick={() => openTaskEditor("new")}>
+                  <Plus size={14} aria-hidden="true" /> Thêm việc
+                </button>
               </div>
-              <button className="button primary" onClick={() => goTo("planning")}>Đến kế hoạch <ArrowRight size={15} aria-hidden="true" /></button>
+              <label className="field">Kịch bản mẫu
+                <select className="control w-full" value={selectedPreset} onChange={(event) => {
+                  const key = event.target.value;
+                  if (confirmReplace()) {
+                    assistant.cancelRequest();
+                    loadProject(presets[key], key);
+                  }
+                }}>
+                  <option value="" disabled>Chọn kịch bản mẫu…</option>
+                  {Object.keys(presets).map((name) => <option key={name}>{name}</option>)}
+                </select>
+              </label>
+              {presetError && (
+                <div role="alert" className="notice error">
+                  <p>{presetError}</p>
+                  <button className="button mt-2" onClick={() => {
+                    setPresetError("");
+                    setPresetRequest((number) => number + 1);
+                  }}>Tải lại kịch bản</button>
+                </div>
+              )}
+              {assistant.step !== "review" && <PlanningInput assistant={assistant} />}
             </div>
-            <div className="setup-grid">
-              <section className="setup-source" aria-labelledby="source-heading">
-                <div className="section-bar">
-                  <SectionTitle id="source-heading" icon={ListTodo}>Khởi tạo công việc</SectionTitle>
-                  <button className="button" aria-label="Thêm công việc thủ công" onClick={() => openTaskEditor("new")}>
-                    <Plus size={15} aria-hidden="true" /> Thêm thủ công
-                  </button>
-                </div>
-                <label className="field">Kịch bản mẫu
-                  <select className="control w-full" value={selectedPreset} onChange={(event) => {
-                    const key = event.target.value;
-                    if (confirmReplace()) {
-                      assistant.cancelRequest();
-                      loadProject(presets[key], key);
-                    }
-                  }}>
-                    <option value="" disabled>Chọn kịch bản mẫu</option>
-                    {Object.keys(presets).map((name) => <option key={name}>{name}</option>)}
-                  </select>
-                </label>
-                {presetError && (
-                  <div role="alert" className="notice error">
-                    <p>{presetError}</p>
-                    <button className="button mt-2" onClick={() => {
-                      setPresetError("");
-                      setPresetRequest((number) => number + 1);
-                    }}>Tải lại kịch bản</button>
-                  </div>
-                )}
-                {assistant.step !== "review" && <PlanningInput assistant={assistant} />}
-              </section>
-              <div className="setup-details">
-                <section aria-labelledby="calendar-heading">
-                  <SectionTitle id="calendar-heading" icon={CalendarDays}>Lịch dự án</SectionTitle>
-                  <div className="setup-calendar-fields">
-                    <DateField label="Ngày bắt đầu dự án" value={dateInputs.start} required
-                      onChange={(value) => changeCalendar("start", value)} />
-                    <DateField label="Hạn chót (tùy chọn)" value={dateInputs.deadline} min={calendar.project_start_date || undefined}
-                      onChange={(value) => changeCalendar("deadline", value)} />
-                  </div>
-                  <p className="helper mt-2">Lịch tính theo ngày dương lịch, kể cả cuối tuần.</p>
-                </section>
-                <div className="section-rule">
-                  <Members key={instance} members={members} tasks={ir.tasks} onAdd={addMember}
-                    onRename={(id, name) => {
-                      if (members.find((member) => member.id === id)?.name === name) return;
-                      changeProject((current) => ({
-                        ...current,
-                        members: current.members?.map((member) => member.id === id ? { ...member, name } : member),
-                      }), false);
-                    }}
-                    onRemove={(id) => {
-                      if (ir.tasks.some((task) => task.assignee_id === id)) return;
-                      changeProject((current) => ({ ...current, members: current.members?.filter((member) => member.id !== id) }));
-                    }} />
-                </div>
+
+            <div className="setup-pane-section">
+              <SectionTitle id="calendar-heading" icon={CalendarDays}>Khung thời gian</SectionTitle>
+              <div className="setup-calendar-fields">
+                <DateField label="Ngày bắt đầu" value={dateInputs.start} required
+                  onChange={(value) => changeCalendar("start", value)} />
+                <DateField label="Hạn chót (tùy chọn)" value={dateInputs.deadline} min={calendar.project_start_date || undefined}
+                  onChange={(value) => changeCalendar("deadline", value)} />
               </div>
+              <p className="helper">Lịch tính liên tục theo ngày dương lịch, kể cả cuối tuần.</p>
             </div>
-            {assistant.step === "review" && assistant.draft && (
+
+            <div className="setup-pane-section">
+              <Members key={instance} members={members} tasks={ir.tasks} onAdd={addMember}
+                onRename={(id, name) => {
+                  if (members.find((member) => member.id === id)?.name === name) return;
+                  changeProject((current) => ({
+                    ...current,
+                    members: current.members?.map((member) => member.id === id ? { ...member, name } : member),
+                  }), false);
+                }}
+                onRemove={(id) => {
+                  if (ir.tasks.some((task) => task.assignee_id === id)) return;
+                  changeProject((current) => ({ ...current, members: current.members?.filter((member) => member.id !== id) }));
+                }} />
+            </div>
+          </div>
+
+          {/* Right Pane: Live Project Preview */}
+          <div className="setup-pane-right">
+            <div className="preview-header">
+              <div className="min-w-0">
+                <span className="eyebrow">Xem trước cấu trúc dự án</span>
+                <input
+  type="text"
+  aria-label="Tên dự án"
+  className="project-title-input"
+  value={ir.project_name}
+  placeholder="Nhập tên dự án…"
+  onChange={(event) => changeProject((current) => ({ ...current, project_name: event.target.value }), false)}
+/>
+              </div>
+              <button className="button primary" onClick={() => goTo("planning")}>
+                Sang lập kế hoạch <ArrowRight size={15} aria-hidden="true" />
+              </button>
+            </div>
+
+            <dl className="preview-stats">
+              <div className="preview-stat-box">
+                <dt>Tổng công việc</dt>
+                <dd>{ir.tasks.length} việc</dd>
+              </div>
+              <div className="preview-stat-box">
+                <dt>Tổng thời lượng</dt>
+                <dd>{totalEstimatedDays} ngày công</dd>
+              </div>
+              <div className="preview-stat-box">
+                <dt>Đội ngũ</dt>
+                <dd>{members.length} thành viên</dd>
+              </div>
+              <div className="preview-stat-box">
+                <dt>Ngày bắt đầu</dt>
+                <dd>{calendar.project_start_date ? formatDate(calendar.project_start_date) : "Chưa chọn"}</dd>
+              </div>
+            </dl>
+
+            {assistant.step === "review" && assistant.draft ? (
               <DraftEditor result={assistant.draft} confirming={assistant.phase === "confirming"} error={assistant.error}
                 blocked={applyBlocked} onChange={assistant.changeDraft} onConfirm={() => void assistant.confirm()}
                 onClose={assistant.describe} onBack={assistant.revisitQuestions} onStop={assistant.cancelRequest} />
+            ) : ir.tasks.length > 0 ? (
+              <div className="preview-task-panel">
+                <div className="preview-task-header">
+                  <span className="text-sm font-semibold">Danh sách đầu việc hiện tại ({ir.tasks.length})</span>
+                  <span className="helper">Bấm vào từng dòng để chỉnh sửa nhanh</span>
+                </div>
+                <ul className="preview-task-list">
+                  {ir.tasks.map((task, index) => (
+                    <li key={`${task.id}-${index}`}>
+                      <button type="button" className="preview-task-row" onClick={() => openTaskEditor(index)}>
+                        <span className="preview-task-id">{task.id}</span>
+                        <span className="min-w-0 flex-1 truncate font-medium text-[var(--text)]">{task.name}</span>
+                        <span className={`badge ${categoryBadgeClass(taskCategory(task))}`}>{taskCategory(task)}</span>
+                        <span className="preview-task-dur"><Clock3 size={13} aria-hidden="true" /> {task.duration} ngày</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <div className="preview-empty-grid">
+                <div className="preview-empty-intro">
+                  <FolderKanban size={20} className="text-[var(--accent)]" aria-hidden="true" />
+                  <div>
+                    <h4 className="font-semibold">Bắt đầu nhanh với kịch bản mẫu</h4>
+                    <p className="helper mt-0.5">Chọn một kịch bản có sẵn bên dưới hoặc nhập mô tả dự án ở cột bên trái.</p>
+                  </div>
+                </div>
+                {Object.keys(presets).length > 0 && (
+                  <div className="preset-cards">
+                    {Object.entries(presets).map(([name, presetIr]) => (
+                      <button key={name} type="button" className="preset-card" onClick={() => {
+                        if (confirmReplace()) {
+                          assistant.cancelRequest();
+                          loadProject(presetIr, name);
+                        }
+                      }}>
+                        <span className="font-medium text-[var(--text)]">{name}</span>
+                        <span className="helper mt-1 block">{presetIr.tasks.length} công việc · Nhấn để nạp ngay</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
-          </section>
+          </div>
+        </section>
 
+        {/* PLANNING & RECOVERY: Full-Width Workspaces */}
+        <div className="workspace" hidden={workspace === "setup"}>
           <section id="workspace-planning" aria-labelledby="planning-heading" hidden={workspace !== "planning"} className="workspace-view">
-            <div className="page-heading">
+            <div className="page-header">
               <div>
                 <h2 id="planning-heading" tabIndex={-1}>Kế hoạch</h2>
-                <p>Phân công công việc và xem lịch dự kiến của nhóm.</p>
+                <p>Phân công công việc cho thành viên và chạy tối ưu hóa lịch trình.</p>
               </div>
-              <button className="button" onClick={() => openTaskEditor("new")}><Plus size={16} aria-hidden="true" /> Thêm công việc</button>
+              <button className="button" onClick={() => openTaskEditor("new")}>
+                <Plus size={15} aria-hidden="true" /> Thêm công việc
+              </button>
             </div>
-            <section className="panel section-pad space-y-3" aria-labelledby="solve-heading">
+
+            <section className="card" aria-labelledby="solve-heading">
               <div className="section-bar">
                 <div>
-                  <SectionTitle id="solve-heading" icon={ChartGantt}>Lập lịch</SectionTitle>
-                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
-                    <p className="helper">Bắt đầu: {calendar.project_start_date ? formatDate(calendar.project_start_date) : "Chưa chọn"} · Hạn: {calendar.target_deadline_date ? formatDate(calendar.target_deadline_date) : "Chưa đặt"}</p>
+                  <SectionTitle id="solve-heading" icon={ChartGantt}>Lập lịch tự động</SectionTitle>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <p className="helper">
+                      Bắt đầu: <strong className="font-medium text-[var(--text)]">{calendar.project_start_date ? formatDate(calendar.project_start_date) : "Chưa chọn"}</strong>
+                      {" · "}
+                      Hạn chót: <strong className="font-medium text-[var(--text)]">{calendar.target_deadline_date ? formatDate(calendar.target_deadline_date) : "Chưa đặt"}</strong>
+                    </p>
                     <button className="text-link" onClick={() => goTo("setup", "calendar-heading")}>Chỉnh ngày</button>
                   </div>
                 </div>
@@ -771,7 +906,7 @@ export default function App() {
                   <button className="button primary schedule-action" disabled={!!phase || localErrors.length > 0 || planningNeedsReport}
                     aria-describedby={planningNeedsReport ? "planning-progress-required" : localErrors.length ? "solve-requirements" : undefined}
                     onClick={() => void validateProject(true)}>
-                    {planningPhase && planningPhase !== "validating" ? <LoaderCircle size={15} className="busy-icon" aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
+                    {planningPhase && planningPhase !== "validating" ? <LoaderCircle size={15} className="busy-icon" aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
                     {planningPhase && planningPhase !== "validating" ? REQUEST_STATUS[planningPhase]
                       : accepted || hasPlanningResult ? "Lập lịch lại" : "Tính lịch ban đầu"}
                   </button>
@@ -810,16 +945,25 @@ export default function App() {
                 </div>
               )}
             </section>
-            <section aria-labelledby="tasks-heading" className="space-y-2">
+
+            <section aria-labelledby="tasks-heading" className="space-y-3">
               <div className="section-bar">
-                <SectionTitle id="tasks-heading" icon={ListTodo}>Công việc</SectionTitle>
-                {unassigned > 0 && <span className="badge badge-warning">{unassigned} chưa phân công</span>}
+                <SectionTitle id="tasks-heading" icon={ListTodo}>Danh sách công việc</SectionTitle>
+                <div className="flex flex-wrap items-center gap-2">
+  {unassigned > 0 && members.length > 0 && (
+    <button type="button" className="button" onClick={autoAssignTasks}>
+      <UserCheck size={14} aria-hidden="true" /> Phân công đều
+    </button>
+  )}
+  {unassigned > 0 && <span className="badge badge-warning">{unassigned} chưa phân công</span>}
+</div>
               </div>
               <TaskTable tasks={ir.tasks} members={members} lockedTasks={lockedTasks} onEdit={openTaskEditor} onAdd={() => openTaskEditor("new")}
                 onAssign={(index, assignee_id) => updateTask(index, { assignee_id })} />
             </section>
+
             <section aria-labelledby="schedule-heading" className="space-y-3">
-              <SectionTitle id="schedule-heading" icon={ChartGantt}>Gantt · Lịch dự kiến</SectionTitle>
+              <SectionTitle id="schedule-heading" icon={ChartGantt}>Biểu đồ Gantt</SectionTitle>
               {plans.stale && <p className="notice warning" role="status">Đã bỏ đề xuất vì dữ liệu thay đổi. Hãy lập lịch lại.</p>}
               {proposal?.source === "planning" && renderProposal()}
               {accepted ? (
@@ -836,29 +980,31 @@ export default function App() {
               ) : !proposal && (
                 <div className="empty-state" role="status">
                   <CircleHelp size={18} aria-hidden="true" />
-                  <div><p className="font-medium text-zinc-100">Chưa có lịch dự kiến</p><p>Chọn ngày bắt đầu, phân công công việc rồi tính lịch ban đầu.</p></div>
+                  <div><p className="font-medium text-[var(--text)]">Chưa có lịch dự kiến</p><p>Chọn ngày bắt đầu, phân công công việc rồi bấm Tính lịch ban đầu.</p></div>
                 </div>
               )}
             </section>
           </section>
 
           <section id="workspace-recovery" aria-labelledby="recovery-heading" hidden={workspace !== "recovery"} className="workspace-view">
-            <div className="page-heading">
+            <div className="page-header">
               <div>
-                <h2 id="recovery-heading" tabIndex={-1}>Tiến độ và lập lại lịch</h2>
-                <p>Cập nhật công việc thực tế và xem tác động đến lịch dự án.</p>
+                <h2 id="recovery-heading" tabIndex={-1}>Tiến độ & Lập lại lịch</h2>
+                <p>Cập nhật công việc thực tế trên Kanban và đánh giá ảnh hưởng tới hạn chót.</p>
               </div>
               {accepted && <a className="button" href="#progress-heading">Báo cáo tiến độ <ArrowDown size={15} aria-hidden="true" /></a>}
             </div>
+
             <section aria-labelledby="kanban-heading" className="space-y-3">
               <div className="section-bar">
                 <SectionTitle id="kanban-heading" icon={LayoutGrid}>Bảng Kanban</SectionTitle>
-                <p className="helper">Kéo thẻ hoặc chọn Di chuyển để cập nhật trạng thái.</p>
+                <p className="helper">Kéo thả thẻ hoặc chọn Di chuyển để cập nhật trạng thái.</p>
               </div>
               {progressNotice}
               <Kanban key={instance} tasks={ir.tasks} members={members} lockedTasks={lockedTasks} onEdit={openTaskEditor}
                 onMove={(index, status) => updateTask(index, { status }, false)} />
             </section>
+
             <ProgressEditor key={instance} calendar={calendar} tasks={ir.tasks} asOf={asOf} asOfInput={asOfInput} entries={entries} completed={completed}
               acceptedPlan={accepted} minimumAsOf={minimumAsOf} canRequest={!phase && !localErrors.length && validReportingDate}
               projectNeedsCorrections={localErrors.length > 0} onOpenPlanning={() => goTo("planning", "solve-heading")}
@@ -870,6 +1016,7 @@ export default function App() {
               onDateChange={changeProgressDate}
               onEntryChange={changeProgressEntry}
               onRequest={(solve) => void requestRecovery(solve)} />
+
             <section aria-labelledby="recovery-comparison-heading" className="space-y-3">
               <div className="section-bar">
                 <SectionTitle id="recovery-comparison-heading" icon={ChartGantt}>So sánh kế hoạch</SectionTitle>
@@ -889,6 +1036,5 @@ export default function App() {
       )}
     </div>
   );
-  // Help fields are siblings of the project edit-capture boundary, even when launched from a task dialog.
   return <ApplicationGuide workspace={workspace} api={helpApi}>{projectView}</ApplicationGuide>;
 }

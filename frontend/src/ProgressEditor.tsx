@@ -42,7 +42,8 @@ export function ProgressEditor(props: ProgressEditorProps) {
   return (
     <section className="panel section-pad space-y-3" aria-labelledby="progress-heading">
       <h3 id="progress-heading" tabIndex={-1} className="section-title">
-        <ClipboardList size={16} className="section-icon" aria-hidden="true" /> Báo cáo tiến độ
+        <span className="card-icon-box" aria-hidden="true"><ClipboardList size={15} /></span>
+        Báo cáo tiến độ
       </h3>
       {!acceptedPlan ? (
         <div className="empty-state items-center justify-between flex-wrap">
@@ -71,7 +72,7 @@ export function ProgressEditor(props: ProgressEditorProps) {
           <div className="panel overflow-x-auto" role="region" aria-label="Tiến độ công việc" tabIndex={0}>
             <table className="data-table w-full table-fixed text-left">
               <colgroup><col /><col className="w-16 sm:w-24" /><col className="w-[23%]" /><col className="w-[29%]" /></colgroup>
-              <thead className="table-head border-b border-zinc-800">
+              <thead className="table-head border-b border-[var(--line)]">
                 <tr>
                   <th scope="col" className="p-2">Công việc</th>
                   <th scope="col" className="p-2">Trạng thái</th>
@@ -79,7 +80,7 @@ export function ProgressEditor(props: ProgressEditorProps) {
                   <th scope="col" className="p-2">Còn lại thực tế</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-800">
+              <tbody className="divide-y divide-[var(--line)]">
                 {tasks.map((task) => {
                   const status = task.status ?? "To Do";
                   const confirmed = completed.get(task.id);

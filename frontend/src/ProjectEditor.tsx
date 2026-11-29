@@ -16,6 +16,14 @@ export function taskCategory(task: Pick<Task, "category" | "kanban_stage">) {
   return task.category ?? task.kanban_stage;
 }
 
+export function categoryBadgeClass(category: string) {
+  const key = category.trim().toLowerCase();
+  if (/(design|ui|ux|thiết kế|giao diện)/.test(key)) return "cat-design";
+  if (/(cod|dev|back|front|api|lập trình|kỹ thuật)/.test(key)) return "cat-coding";
+  if (/(test|qa|qc|kiểm thử|bug)/.test(key)) return "cat-testing";
+  return "cat-other";
+}
+
 interface MembersProps {
   members: ProjectMember[];
   tasks: Task[];
@@ -34,11 +42,14 @@ export function Members({ members, tasks, onAdd, onRename, onRemove }: MembersPr
   return (
     <section aria-labelledby="members-heading" className="space-y-2.5">
       <div className="flex items-center justify-between">
-        <h3 id="members-heading" className="section-title"><UsersRound size={15} className="section-icon" aria-hidden="true" /> Thành viên</h3>
+        <h3 id="members-heading" className="section-title">
+          <span className="card-icon-box" aria-hidden="true"><UsersRound size={15} /></span>
+          Thành viên
+        </h3>
         <span className="badge tabular-nums">{members.length}</span>
       </div>
-      {members.length === 0 && <p className="text-xs text-zinc-400">Thêm người phụ trách để phân công công việc.</p>}
-      <ul className="member-list divide-y divide-zinc-800">
+      {members.length === 0 && <p className="text-xs text-[var(--muted)]">Thêm người phụ trách để phân công công việc.</p>}
+      <ul className="member-list divide-y divide-[var(--line)]">
         {members.map((member) => (
           <li key={member.id} className="py-1.5 pr-1">
             {editing?.id === member.id ? (
@@ -192,10 +203,11 @@ export function Kanban({ tasks, members, lockedTasks, onEdit, onMove }: TaskList
                   {columnTasks.map(({ task, index }) => {
                     const member = members.find((item) => item.id === task.assignee_id);
                     const locked = lockedTasks.has(task.id);
+                    const cat = taskCategory(task);
                     return (
                       <li key={`${task.id}-${index}`} className={`kanban-card ${dragging === index ? "opacity-50" : ""}`}>
                         <div className="flex items-start gap-1.5">
-                          {!locked && <span draggable className="-ml-1 inline-grid h-6 w-5 shrink-0 cursor-grab place-items-center rounded text-zinc-400 hover:bg-white/5 active:cursor-grabbing" title="Kéo để chuyển trạng thái"
+                          {!locked && <span draggable className="-ml-1 inline-grid h-6 w-5 shrink-0 cursor-grab place-items-center rounded text-[var(--muted)] hover:bg-white/5 active:cursor-grabbing" title="Kéo để chuyển trạng thái"
                             onDragStart={(event) => {
                               event.dataTransfer.setData("text/plain", task.id);
                               event.dataTransfer.effectAllowed = "move";
@@ -207,10 +219,10 @@ export function Kanban({ tasks, members, lockedTasks, onEdit, onMove }: TaskList
                           {locked ? <span className="min-w-0 flex-1 break-words text-sm font-semibold leading-snug">{task.name}</span>
                             : <button className="min-w-0 flex-1 break-words rounded text-left text-sm font-semibold leading-snug hover:text-[var(--accent)]"
                               onClick={() => onEdit(index)} aria-label={`Sửa công việc ${task.id} trên Kanban: ${task.name}`}>{task.name}</button>}
-                          <span className="max-w-[4rem] truncate font-mono text-[11px] text-zinc-400" title={task.id}>{task.id}</span>
+                          <span className="max-w-[4rem] truncate font-mono text-[11px] text-[var(--muted)]" title={task.id}>{task.id}</span>
                         </div>
-                        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-zinc-400">
-                          <span className="badge">{taskCategory(task)}</span>
+                        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
+                          <span className={`badge ${categoryBadgeClass(cat)}`}>{cat}</span>
                           <span className="inline-flex items-center gap-1"><Clock3 size={13} aria-hidden="true" />{task.duration} ngày</span>
                           {task.dependencies.length > 0 && (
                             <span className="inline-flex items-center gap-1" title={task.dependencies.join(", ")}>
@@ -219,7 +231,7 @@ export function Kanban({ tasks, members, lockedTasks, onEdit, onMove }: TaskList
                           )}
                         </div>
                         <div className="mt-2 flex flex-wrap items-center justify-between gap-2" data-status-index={index}>
-                          <span className={`inline-flex min-w-0 items-center gap-1.5 break-words text-xs ${member ? "text-zinc-300" : "text-amber-300"}`}>
+                          <span className={`inline-flex min-w-0 items-center gap-1.5 break-words text-xs ${member ? "text-[var(--text)]" : "text-amber-300"}`}>
                             <UserRound size={13} className="shrink-0" aria-hidden="true" />
                             <span className="min-w-0">{member?.name ?? (task.assignee_id == null ? "Chưa phân công" : "Thành viên không hợp lệ")}</span>
                           </span>
@@ -253,49 +265,67 @@ export function TaskTable({ tasks, members, lockedTasks, onEdit, onAssign, onAdd
   return (
     <div className="panel overflow-hidden">
       <div className="relative overflow-x-auto" role="region" aria-label="Bảng công việc" tabIndex={0}>
-        <table className="data-table w-full min-w-[680px] table-fixed text-left">
-          <thead className="table-head border-b border-zinc-800">
+        <table className="data-table w-full min-w-[700px] table-fixed text-left">
+          <thead className="table-head border-b border-[var(--line)]">
             <tr>
-              <th scope="col" className="px-3 py-2.5">Công việc</th>
-              <th scope="col" className="w-[13%] px-3 py-2.5">Nhóm</th>
-              <th scope="col" className="w-20 px-3 py-2.5" title="Ước tính ban đầu">Số ngày</th>
-              <th scope="col" className="w-[17%] px-3 py-2.5">Tiên quyết</th>
-              <th scope="col" className="w-[25%] px-3 py-2.5">Người phụ trách</th>
-              <th scope="col" className="w-24 px-3 py-2.5">Trạng thái</th>
+              <th scope="col" className="px-3.5 py-2.5">Công việc</th>
+              <th scope="col" className="w-[14%] px-3 py-2.5">Nhóm</th>
+              <th scope="col" className="w-20 px-3 py-2.5 whitespace-nowrap" title="Ước tính ban đầu">Số ngày</th>
+              <th scope="col" className="w-[16%] px-3 py-2.5">Tiên quyết</th>
+              <th scope="col" className="w-[24%] px-3 py-2.5">Người phụ trách</th>
+              <th scope="col" className="w-28 px-3 py-2.5 whitespace-nowrap">Trạng thái</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-zinc-800">
-            {tasks.map((task, index) => (
-              <tr key={`${task.id}-${index}`} className="hover:bg-white/[0.025]">
-                <td className="px-3 py-2">
-                  <div className="flex items-baseline gap-2">
-                    <span className="max-w-20 truncate font-mono text-[10px] text-zinc-400" title={task.id}>{task.id}</span>
-                    <span className="min-w-0 break-words font-medium">{task.name}</span>
-                  </div>
-                  {lockedTasks.has(task.id) ? <span className="helper">Đã xác nhận</span> : (
-                    <button type="button" className="text-link mt-1" onClick={() => onEdit(index)}
-                      aria-label={`Chỉnh sửa ${task.id}: ${task.name}`}>Chỉnh sửa</button>
-                  )}
-                </td>
-                <td className="max-w-28 break-words px-3 py-2 text-zinc-400">{taskCategory(task)}</td>
-                <td className="px-3 py-2 tabular-nums">{task.duration}</td>
-                <td className="px-3 py-2">
-                  {task.dependencies.length ? (
-                    <ul className="flex flex-wrap gap-1" role="list" aria-label={`Công việc tiên quyết của ${task.id}`}>
-                      {task.dependencies.map((id) => <li key={id} className="badge font-mono">{id}</li>)}
-                    </ul>
-                  ) : (
-                    <span className="helper"><span aria-hidden="true">—</span><span className="sr-only">Không có công việc tiên quyết</span></span>
-                  )}
-                </td>
-                <td className="w-40 px-3 py-2">
-                  <AssigneeSelect task={task} members={members} disabled={lockedTasks.has(task.id)} onChange={(id) => onAssign(index, id)} />
-                </td>
-                <td className="whitespace-nowrap px-3 py-2">
-                  <span className={`badge ${task.status === "Done" ? "badge-success" : task.status === "Doing" ? "badge-accent" : ""}`}>{task.status ?? "To Do"}</span>
-                </td>
-              </tr>
-            ))}
+          <tbody className="divide-y divide-[var(--line)]">
+            {tasks.map((task, index) => {
+              const cat = taskCategory(task);
+              const locked = lockedTasks.has(task.id);
+              return (
+                <tr key={`${task.id}-${index}`}>
+                  <td className="px-3.5 py-2.5">
+                    <div className="flex items-center gap-2.5">
+                      <span className="max-w-16 shrink-0 truncate font-mono text-[11px] text-[var(--muted)]" title={task.id}>{task.id}</span>
+                      {locked ? (
+                        <div className="min-w-0">
+                          <span className="break-words font-medium">{task.name}</span>
+                          <span className="helper ml-2">Đã xác nhận</span>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="task-edit-trigger min-w-0"
+                          onClick={() => onEdit(index)}
+                          aria-label={`Chỉnh sửa ${task.id}: ${task.name}`}
+                          title="Nhấn để chỉnh sửa công việc"
+                        >
+                          <span className="break-words">{task.name}</span>
+                          <Pencil size={13} className="task-edit-icon" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <span className={`badge ${categoryBadgeClass(cat)}`}>{cat}</span>
+                  </td>
+                  <td className="px-3 py-2.5 tabular-nums">{task.duration}</td>
+                  <td className="px-3 py-2.5">
+                    {task.dependencies.length ? (
+                      <ul className="flex flex-wrap gap-1" role="list" aria-label={`Công việc tiên quyết của ${task.id}`}>
+                        {task.dependencies.map((id) => <li key={id} className="badge font-mono">{id}</li>)}
+                      </ul>
+                    ) : (
+                      <span className="helper"><span aria-hidden="true">—</span><span className="sr-only">Không có công việc tiên quyết</span></span>
+                    )}
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <AssigneeSelect task={task} members={members} disabled={locked} onChange={(id) => onAssign(index, id)} />
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2.5">
+                    <span className={`badge ${task.status === "Done" ? "badge-success" : task.status === "Doing" ? "badge-accent" : ""}`}>{task.status ?? "To Do"}</span>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -379,7 +409,7 @@ export function TaskDialog<T extends EditableTask>({ task, tasks, members = [], 
       <form noValidate onSubmit={save} onChange={() => { if (error) setError(null); }}>
         <header className="dialog-header flex flex-wrap items-center justify-between gap-2 px-4 py-3">
           <div>
-            <p className="eyebrow">{draftReview ? "Bản nháp Gemini" : "Công việc dự án"}</p>
+            <p className="eyebrow">{draftReview ? "Bản nháp đề xuất" : "Công việc dự án"}</p>
             <h2 id="task-dialog-heading" className="mt-0.5 text-base font-semibold">{onRemove || lockId ? `Sửa công việc ${task.id}` : "Thêm công việc"}</h2>
           </div>
           <div className="flex items-center gap-2">
@@ -422,14 +452,14 @@ export function TaskDialog<T extends EditableTask>({ task, tasks, members = [], 
           </fieldset>}
           <fieldset className="section-rule">
             <legend className="eyebrow pr-2">Công việc tiên quyết</legend>
-            {dependencyOptions.size === 0 ? <p className="mt-1 text-xs text-zinc-400">Chưa có công việc khác.</p> : (
-              <div className="mt-1 max-h-32 space-y-1 overflow-y-auto rounded-md border border-zinc-800 p-2">
+            {dependencyOptions.size === 0 ? <p className="mt-1 text-xs text-[var(--muted)]">Chưa có công việc khác.</p> : (
+              <div className="mt-1 max-h-32 space-y-1 overflow-y-auto rounded-md border border-[var(--line)] p-2">
                 {[...dependencyOptions].map((id) => (
-                  <label key={id} className="flex items-start gap-2 rounded p-1 text-xs hover:bg-zinc-800">
+                  <label key={id} className="flex items-start gap-2 rounded p-1 text-xs hover:bg-white/5">
                     <input type="checkbox" className="mt-0.5" checked={fields.dependencies.includes(id)}
                       onChange={(event) => setFields({ ...fields, dependencies: event.target.checked
                         ? [...fields.dependencies, id] : fields.dependencies.filter((item) => item !== id) })} />
-                    <span className="min-w-0 break-words"><span className="font-mono text-zinc-400">{id}</span> {dependencies.get(id) ?? "Phụ thuộc không hợp lệ"}</span>
+                    <span className="min-w-0 break-words"><span className="font-mono text-[var(--muted)]">{id}</span> {dependencies.get(id) ?? "Phụ thuộc không hợp lệ"}</span>
                   </label>
                 ))}
               </div>

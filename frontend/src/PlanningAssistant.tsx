@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { LoaderCircle, Sparkles } from "lucide-react";
+import { FilePlus2, LoaderCircle } from "lucide-react";
 import { generateProjectDraft, type DraftRequestUpdates } from "./draft";
 import { cancelPlanningRequest, confirmPlanningDraft, planningApi, type ClarificationSession, type PlanningApplyTarget } from "./planning";
 import type { PlanningClarification, PlanningDraftResult, QuestionID, SchedulingIR } from "./types";
@@ -158,9 +158,9 @@ export function PlanningInput({ assistant }: { assistant: ReturnType<typeof useP
       )}
       <div className="setup-draft-actions">
         <button className="button setup-draft-button" disabled={!!phase || (!asking && !assistant.prompt.trim())}>
-          {phase ? <LoaderCircle size={15} className="busy-icon" aria-hidden="true" /> : <Sparkles size={15} aria-hidden="true" />}
+          {phase ? <LoaderCircle size={15} className="busy-icon" aria-hidden="true" /> : <FilePlus2 size={15} aria-hidden="true" />}
           {phase === "clarifying" ? "Đang làm rõ…" : phase === "generating" ? "Đang tạo bản nháp…"
-            : asking ? "Tạo bản nháp" : "AI giúp lập kế hoạch"}
+            : asking ? "Tạo bản nháp" : "Tạo nhanh từ mô tả"}
         </button>
         {phase && <button type="button" className="text-link" onClick={assistant.cancelRequest}>Dừng yêu cầu</button>}
         {asking && (
@@ -173,7 +173,7 @@ export function PlanningInput({ assistant }: { assistant: ReturnType<typeof useP
         {assistant.draft && <button type="button" className="text-link" onClick={assistant.reopenDraft}>Mở lại bản nháp</button>}
       </div>
       {phase && <p className="helper">{assistant.pendingMessage}
-        {" "}Hệ thống có thể gửi lại yêu cầu một lần nếu Gemini tạm thời gặp lỗi.
+        {" "}Hệ thống có thể tự động thử lại một lần nếu kết nối tạm thời gián đoạn.
       </p>}
       {error && <div role="alert" className="notice error">
         <p>{error}</p>
